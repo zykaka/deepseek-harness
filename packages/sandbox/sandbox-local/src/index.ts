@@ -23,7 +23,13 @@ import { SandboxPreparationError, SandboxProvider, SandboxUnavailableError, cano
 import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxBackendDescription, SandboxEnforcement, SandboxPolicy, SandboxRunner } from '@deepseek-ai/dsh-sandbox'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { AclWriteGrant, isTempRootInsideWorkspace, registerAclDiagnosisSkill, tempWriteSid, workspaceWriteSid } from '@deepseek-ai/dsh-sandbox-windows-acl'
-import { BWRAP_DENIAL_SIGNATURES, BWRAP_RUNNER_FAILURE_RULES, bwrapProfileArgs, bwrapRunnerArgv } from '@deepseek-ai/dsh-util-bwrap'
+import {
+  BWRAP_DENIAL_SIGNATURES,
+  BWRAP_RUNNER_FAILURE_RULES,
+  appImageSandboxArgv,
+  bwrapProfileArgs,
+  bwrapRunnerArgv,
+} from '@deepseek-ai/dsh-util-bwrap'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { landlockProfileArgs, seatbeltProfileArgs } from './profiles.ts'
 
@@ -331,7 +337,7 @@ export class LocalSandboxProvider extends SandboxProvider {
     policy = { ...policy, workspaceRoot: canonicalPath(policy.workspaceRoot) }
     if (this.runnerCommand !== undefined) {
       return Promise.resolve<ConfinedArgv>({
-        argv: [...this.runnerCommand, ...bwrapProfileArgs(policy), '--', ...argv],
+        argv: [...this.runnerCommand, ...bwrapProfileArgs(policy), '--', ...appImageSandboxArgv(argv)],
         enforcement: 'full',
         denialSignatures: DENIAL_SIGNATURES.runnerCommand,
         runnerFailureRules: [{ fatalSignatures: this.configuredRunnerFailureSignatures }],
@@ -339,8 +345,9 @@ export class LocalSandboxProvider extends SandboxProvider {
     }
     const selected = this.selectRunner(policy.mode)
     const runnerArgv = this.runnerArgv(selected.runner, policy)
+    const confinedArgv = selected.runner === 'bwrap' ? appImageSandboxArgv(argv) : argv
     return Promise.resolve<ConfinedArgv>({
-      argv: [...runnerArgv, '--', ...argv],
+      argv: [...runnerArgv, '--', ...confinedArgv],
       enforcement: selected.enforcement,
       denialSignatures: DENIAL_SIGNATURES[selected.runner],
       runnerFailureRules: RUNNER_FAILURE_RULES[selected.runner],

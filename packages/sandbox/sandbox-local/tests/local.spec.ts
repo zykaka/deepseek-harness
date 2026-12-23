@@ -30,6 +30,7 @@ const WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/ws' }
 const tempDirs: string[] = []
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  vi.unstubAllEnvs()
 })
 
 async function setup(config: Config = {}, internals: LocalSandboxProvider['internals'] = {}) {
@@ -164,6 +165,18 @@ describe('runnerCommand config', () => {
     expect(probeBwrap).toHaveBeenCalledTimes(1)
   })
 
+  it('maps AppImage-rooted argv for a configured bwrap-compatible runner', async () => {
+    vi.stubEnv('APPDIR', '/tmp/.mount_dsh')
+    const { sandbox } = await setup({
+      runnerCommand: ['fake-runner'],
+      runnerFailureSignatures: ['fake-runner: profile rejected'],
+    })
+    const confined = await sandbox.confine(['/tmp/.mount_dsh/deepseek-harness', '/tmp/.mount_dsh/app.js'], WW)
+    expect(confined.argv).toEqual([
+      'fake-runner', ...bwrapProfileArgs(WW), '--', '/dev/dsh-app/deepseek-harness', '/dev/dsh-app/app.js',
+    ])
+  })
+
   it('requires an operator-owned failure dialect for every configured runner', async () => {
     await expect(setup({ runnerCommand: ['fake-runner'] })).rejects.toThrow(
       'runnerCommand requires at least one runnerFailureSignatures entry',
@@ -218,6 +231,38 @@ describe('the platform chains', () => {
       }],
     })
     expect(probeLandlock).toHaveBeenCalledWith(launcher)
+  })
+
+  it('linux bwrap binds an AppImage mount under /tmp and maps the wrapped argv into it', async () => {
+    vi.stubEnv('APPDIR', '/tmp/.mount_dsh')
+    const { sandbox } = await setup({}, { platform: 'linux', probeBwrap: () => true })
+    const confined = await sandbox.confine(['/tmp/.mount_dsh/deepseek-harness', '/tmp/.mount_dsh/app.js'], WW)
+    expect(confined.argv).toEqual([
+      'bwrap',
+      ...bwrapProfileArgs(WW),
+      '--',
+      '/dev/dsh-app/deepseek-harness',
+      '/dev/dsh-app/app.js',
+    ])
+    const argv = confined.argv
+    expect(argv.indexOf('/tmp/.mount_dsh')).toBeGreaterThanOrEqual(0)
+    expect(argv.indexOf('/tmp/.mount_dsh')).toBeLessThan(argv.indexOf('--tmpfs'))
+    expect(argv).toContain('/dev/dsh-app')
+  })
+
+  it('linux landlock does not remap AppImage-rooted argv because it leaves /tmp visible', async () => {
+    vi.stubEnv('APPDIR', '/tmp/.mount_dsh')
+    const launcher = fakeLauncher()
+    const { sandbox } = await setup({}, {
+      platform: 'linux',
+      probeBwrap: () => false,
+      probeLandlock: () => 'full',
+      landlockLauncher: launcher,
+    })
+    const confined = await sandbox.confine(['/tmp/.mount_dsh/deepseek-harness', '-e', 'true'], WW)
+    expect(confined.argv).toEqual([
+      launcher, ...landlockProfileArgs(WW), '--', '/tmp/.mount_dsh/deepseek-harness', '-e', 'true',
+    ])
   })
 
   it('darwin selects its sole candidate WITHOUT probing: nothing to arbitrate', async () => {

@@ -76,7 +76,7 @@ Seatbelt、bwrap 和 Landlock 在 `workspace-write` 下包含策略显式指定�
 
 ### 平台 profile
 
-bwrap profile 来自 [`dsh-util-bwrap`](../../util/bwrap/README.zh.md)：只读宿主根目录、全新 `/dev` 与私有 PID 命名空间中的 `/proc`，在 `workspace-write` 下另加临时的 `/tmp` 与工作区及每个显式额外根目录的可写绑定挂载。
+bwrap profile 来自 [`dsh-util-bwrap`](../../util/bwrap/README.zh.md)：只读宿主根目录、全新 `/dev` 与私有 PID 命名空间中的 `/proc`，在 `workspace-write` 下另加临时的 `/tmp` 与工作区及每个显式额外根目录的可写绑定挂载。当宿主从位于 `/tmp` 下的 AppImage 挂载点运行时，`confine()` 会在包装前把该挂载点下的命令路径映射到沙箱内可见的绑定位置，使 `/tmp` 被替换后 PTC Node worker 及其 bootstrap 仍可执行。
 
 `@deepseek-ai/node-addon-system/landlock-run` API 提供平台 launcher、功能探测与授权词汇；此提供方只做模式到授权的映射，把路径解析与探测解析保留在带版本的 binary 中。
 

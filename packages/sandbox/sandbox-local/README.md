@@ -76,7 +76,7 @@ Selection is by platform first, probes second: each platform has a runner chain 
 
 ### Platform profiles
 
-The bwrap profile comes from [`dsh-util-bwrap`](../../util/bwrap/README.md): a read-only host root, a fresh `/dev`, and `/proc` from a private PID namespace, plus an ephemeral `/tmp` and writable binds for the workspace and each explicit extra root under `workspace-write`.
+The bwrap profile comes from [`dsh-util-bwrap`](../../util/bwrap/README.md): a read-only host root, a fresh `/dev`, and `/proc` from a private PID namespace, plus an ephemeral `/tmp` and writable binds for the workspace and each explicit extra root under `workspace-write`. When the host runs from an AppImage mount under `/tmp`, `confine()` maps command paths under that mount to the sandbox-visible bind point before wrapping, so the PTC Node worker and its bootstrap remain executable after `/tmp` is replaced.
 
 The `@deepseek-ai/node-addon-system/landlock-run` API supplies the platform launcher, functional probe, and grant vocabulary; this provider maps mode to grants only, keeping path resolution and probe parsing with the versioned binary.
 

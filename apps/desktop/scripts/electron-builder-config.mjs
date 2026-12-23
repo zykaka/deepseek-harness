@@ -38,6 +38,7 @@ import {
   verifyMacOSAppUpdateConfig,
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
+import { deepseekDependencyClosure, workspaceDependencyNames } from './main-process-dependencies.mjs'
 
 /**
  * Create electron-builder configuration from one release environment.
@@ -110,6 +111,13 @@ export function createElectronBuilderConfig(
   }
   const update = unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
+  // electron-builder's production collector resolves `workspace:` specifiers against the registry and
+  // would ship a stale `@deepseek-ai/*` copy beside the main bundle. prepare-dsh installs the exact
+  // workspace closure under dsh/node_modules, so the collector's output is replaced by those packages.
+  const runtimeModules = join(buildPaths.dsh, 'node_modules')
+  const mainProcessWorkspacePackages = [...deepseekDependencyClosure(runtimeModules,
+    workspaceDependencyNames(fileURLToPath(new URL('..', import.meta.url))))]
+    .map(name => ({ from: join(runtimeModules, name), to: join('node_modules', name), filter: ['**/*'] }))
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
   const productVersion = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version
@@ -164,6 +172,8 @@ export function createElectronBuilderConfig(
       'package.json',
       '!node_modules/**/*.{js,cjs,mjs,ts,cts,mts,css}.map',
       '!node_modules/**/*.tsbuildinfo',
+      '!node_modules/@deepseek-ai/**',
+      ...mainProcessWorkspacePackages,
       { from: buildPaths.dsh, to: 'dsh', filter: ['**/*'] },
       // electron-builder excludes a source directory's root node_modules.
       { from: join(buildPaths.dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },

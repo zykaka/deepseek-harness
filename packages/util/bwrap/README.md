@@ -58,13 +58,13 @@ Under `workspace-write`, an extra directory that is missing, is not a directory,
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The profile restricts file writes and process visibility; the rest of the host file tree stays readable.
+The profile restricts file writes and process visibility; the rest of the host file tree stays readable. An AppImage runtime whose mount lives under `/tmp` is exposed read-only at `/dev/dsh-app` before the ephemeral `/tmp` mount would hide it, and `appImageSandboxArgv` rewrites the wrapped command's paths under that mount.
 
 ### Profile arguments
 
 `--ro-bind / /` makes the host tree readable and read-only. `--dev /dev` mounts a fresh `/dev`. `--unshare-pid` with `--proc /proc` gives the command a private PID namespace: the command manages its own descendants but cannot see host processes, so procfs links such as `/proc/1/root` cannot bypass the read-only mounts. `--die-with-parent` kills the sandboxed processes when the process that started `bwrap` dies. The [historical private-PID note](../../../.agents/notes/archived/bug-fix/2026-08-06-bwrap-private-pid-namespace.md) records why the PID namespace is private.
 
-Under `workspace-write`, `--tmpfs /tmp` replaces `/tmp` with an empty file system that disappears when the command exits, and one `--bind` per root makes the workspace root and each explicit extra directory writable. `workspaceWritableRoots` from [`dsh-sandbox`](../../sandbox/sandbox/README.md) supplies those roots canonical and deduplicated, and raises `SandboxInvalidRootError` for an unusable extra directory.
+Under `workspace-write`, `--tmpfs /tmp` replaces `/tmp` with an empty file system that disappears when the command exits, and one `--bind` per root makes the workspace root and each explicit extra directory writable. `workspaceWritableRoots` from [`dsh-sandbox`](../../sandbox/sandbox/README.md) supplies those roots canonical and deduplicated, and raises `SandboxInvalidRootError` for an unusable extra directory. When `APPDIR` names an AppImage mount beneath `/tmp`, `bwrapProfileArgs` adds `--ro-bind` from that mount to `APPIMAGE_SANDBOX_ROOT` (`/dev/dsh-app`) before the `/tmp` mount; [`dsh-sandbox-local`](../../sandbox/sandbox-local/README.md) and callers using the bwrap-compatible runner pass commands through `appImageSandboxArgv` so paths under the mount remain executable inside the namespace.
 
 ### Diagnostics
 
@@ -74,7 +74,7 @@ Under `workspace-write`, `--tmpfs /tmp` replaces `/tmp` with an empty file syste
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `bwrapProfileArgs`, `bwrapRunnerArgv`, `BWRAP_DENIAL_SIGNATURES`, and `BWRAP_RUNNER_FAILURE_RULES` |
+| [`src/index.ts`](src/index.ts) | `bwrapProfileArgs`, `bwrapRunnerArgv`, `appImageSandboxArgv`, `APPIMAGE_SANDBOX_ROOT`, `BWRAP_DENIAL_SIGNATURES`, and `BWRAP_RUNNER_FAILURE_RULES` |
 
 </details>
 
